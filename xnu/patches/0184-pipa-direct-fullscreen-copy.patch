@@ -1,0 +1,129 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+index 800121f..359232a 100644
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -257,6 +257,8 @@ public:
+ 	int           fFlipCount;               /* 3, or 0: no flips */
+ 	bool          fSeparateScanout;          /* Pipa: fSurface is never a flip target */
+ 	IOBufferMemoryDescriptor *fPipaCanvas;  /* cached complete frame, including undamaged pixels */
++	bool          fPipaDirect;              /* boot-arg pipadirect=1 */
++	bool          fPipaCanvasStale;         /* the last shown frame went past the canvas */
+ 	uint64_t      fFlipPA[3];
+ 	vm_offset_t   fFlipVA[3];
+ 	int           fFlipFront, fFlipPending; /* the frame the panel scans; the one flipped to and not yet taken (-1) */
+@@ -278,6 +280,7 @@ public:
+ 	void swap(const uint8_t *rec);
+ 	bool present(const uint8_t *rec, bool &deferredForWriter);
+ 	bool coversDisplay(const uint8_t *rec);         /* (0156) */
++	bool pipaDirectFrame(const uint8_t *rec);
+ 	void presentSmooth(uint64_t base, uint64_t row, int32_t sx, int32_t w, int32_t dy, int32_t h,
+ 	    uint32_t px0, uint32_t px1, uint32_t py0, uint32_t py1);     /* (0155) */
+ };
+@@ -504,6 +507,10 @@ AppleCLCD::start(IOService *provider)
+ 	fFlipPending = -1;
+ 	fFlipCount = sweet_flip_init(fPhys, fRowBytes, fHeight, &fFlipStride, fFlipPA, fFlipVA);
+ 	fSeparateScanout = fFlipCount == 3 && sweet_flip_has_separate_buffers();
++	int direct = 0;
++	PE_parse_boot_argn("pipadirect", &direct, sizeof(direct));
++	fPipaDirect = direct != 0;
++	fPipaCanvasStale = false;
+ 	if (fSeparateScanout) {
+ 		/* Never read the scanout or splash back through a write-combine mapping. */
+ 		uint64_t length = (uint64_t)fRowBytes * fHeight;
+@@ -723,6 +730,7 @@ AppleCLCD::presentLoop(void)
+ 			}
+ 			if (fSeparateScanout) {
+ 				bzero(fPipaCanvas->getBytesNoCopy(), (uint64_t)fRowBytes * fHeight);
++				fPipaCanvasStale = false;
+ 			}
+ 			/* (0156) every frame black: whichever the panel scans */
+ 			for (int f = 0; f < (fFlipCount ? fFlipCount : 1); f++) {
+@@ -813,11 +821,27 @@ AppleCLCD::presentLoop(void)
+ 		} else if (fSeparateScanout) {
+ 			if (target >= 0) {
+ 				/* All blending and partial updates stay in cached RAM. The
+-				 * Pipa flip path keeps the same stride as this canvas. */
+-				fDraw = (uintptr_t)fPipaCanvas->getBytesNoCopy();
++				 * Pipa flip path keeps the same stride as this canvas.
++				 * One opaque copy of the whole panel needs no canvas: it
++				 * goes straight into the scanout frame (pipadirect=1). */
++				bool direct = fPipaDirect && pipaDirectFrame(rec);
++				if (!direct && fPipaCanvasStale) {
++					/* Partial updates need the last shown frame back. This
++					 * read of write-combined memory is slow, but happens
++					 * only when leaving the direct path. */
++					if (!full && fFlipFront >= 0) {
++						memcpy(fPipaCanvas->getBytesNoCopy(),
++						    (const void *)fFlipVA[fFlipFront], (uint64_t)fRowBytes * fHeight);
++						fPipaCanvasStale = false;
++					}
++				}
++				fDraw = direct ? fFlipVA[target] : (uintptr_t)fPipaCanvas->getBytesNoCopy();
+ 				fDrawRow = fRowBytes;
+ 				shown = present(rec, deferredForWriter);
+-				if (shown) {
++				if (shown && direct) {
++					fPipaCanvasStale = true;
++				} else if (shown) {
++					fPipaCanvasStale = false;  /* the canvas is the whole frame again */
+ 					memcpy((void *)fFlipVA[target], (const void *)fDraw, (uint64_t)fRowBytes * fHeight);
+ 				}
+ 			}
+@@ -1004,6 +1028,57 @@ AppleCLCD::coversDisplay(const uint8_t *rec)
+ 	return false;
+ }
+ 
++/*
++ * The swap is exactly one layer that present() will copy 1:1 over every pixel of
++ * the panel. Anything else (more layers, offsets, scaling, a surface present()
++ * would skip) takes the canvas path.
++ */
++bool
++AppleCLCD::pipaDirectFrame(const uint8_t *rec)
++{
++	uint32_t mask = get32(rec, 0x104), id = 0, only = 0;
++
++	if (fFit || fOffX != 0 || fOffY != 0) {
++		return false;
++	}
++	for (uint32_t layer = 0; layer < SWEET_FB_LAYERS; layer++) {
++		uint32_t each = get32(rec, 0x54 + 4 * layer);
++		if ((mask & (1u << layer)) && each != 0) {
++			if (id != 0) {
++				return false;
++			}
++			id = each;
++			only = layer;
++		}
++	}
++	if (id == 0) {
++		return false;
++	}
++	const uint8_t *a = rec + 0x64 + 16 * only;
++	const uint8_t *b = rec + 0xc4 + 16 * only;
++	if (get32(a, 0) != 0 || get32(a, 4) != 0 || get32(b, 0) != 0 || get32(b, 4) != 0 ||
++	    get32(b, 8) != fWidth || get32(b, 12) != fHeight) {
++		return false;
++	}
++	SweetSurface *s = sweet_surface_copy(id);
++	if (s == NULL) {
++		return false;
++	}
++	uint64_t start = s->offset;
++	uint32_t row = s->bytesPerRow, bpe = s->bytesPerElement ? s->bytesPerElement : 4;
++	if (s->planeCount > 0) {
++		start = s->planes[0].offset;
++		row = s->planes[0].bytesPerRow;
++		bpe = s->planes[0].bytesPerElement;
++	}
++	bool ok = s->width >= fWidth && s->height >= fHeight && bpe == 4 &&
++	    s->elementWidth == 1 && s->elementHeight == 1 && s->memory != NULL &&
++	    s->kernelAddress() != 0 &&
++	    start + (uint64_t)(fHeight - 1) * row + (uint64_t)fWidth * 4 <= s->memory->getLength();
++	s->release();
++	return ok;
++}
++
+ /* (xnu 0155) p..q by w of 256, each channel; two channels at a time in 16-bit lanes (0xff * 256 fits) */
+ static inline uint32_t
+ sweet_mix(uint32_t p, uint32_t q, uint32_t w)

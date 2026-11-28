@@ -1,0 +1,3 @@
+# one boot: after 240 s configd copies the Metal log into the kernel log
+delay 240
+__sweet_mtl2_dump__
