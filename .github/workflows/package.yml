@@ -28,6 +28,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with:
           repository: UniXNU/UniXNU
+          # unixnu.pin
+          ref: 62f203c23dc469e2988c3265d3fed93a706dc9ab
           path: UniXNU
           submodules: recursive
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4

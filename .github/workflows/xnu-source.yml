@@ -3,7 +3,7 @@ name: Pipa XNU source checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, pipa]
+    branches: [ipados-17]
   pull_request:
 
 permissions:

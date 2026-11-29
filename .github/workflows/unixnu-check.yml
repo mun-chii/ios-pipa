@@ -1,0 +1,42 @@
+name: UniXNU pin and XNU patches
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ipados-17]
+  pull_request:
+    branches: [ipados-17]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          path: UniXNU-pipa
+          persist-credentials: false
+      - name: UniXNU at the pinned commit
+        run: |
+          git clone -q https://github.com/UniXNU/UniXNU.git
+          git -C UniXNU checkout -q "$(cat UniXNU-pipa/unixnu.pin)"
+          git -C UniXNU submodule update -q --init --recursive
+      - name: Configure and fetch
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig pipa_defconfig -D ../UniXNU-pipa
+          ./unixnu fetch
+      # Exit status 2 means the patches are fine but an archive builder is unpublished: reported, not a CI failure.
+      - name: Check patches and archive builders
+        run: |
+          set +e
+          python3 UniXNU-pipa/scripts/check-unixnu.py UniXNU
+          status=$?
+          if [ "$status" = 2 ]; then
+            echo '::warning::a full kernel build is blocked by a missing archive builder (see README.md)'
+            exit 0
+          fi
+          exit "$status"

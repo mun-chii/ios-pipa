@@ -1,168 +1,122 @@
-# UniXNU-pipa
+# ios-pipa, ветка `ipados-17`: iPadOS 17.7.11 на Xiaomi Pad 6
 
-Xiaomi Pad 6 (`pipa`, SM8250-AC / Kona) device support for UniXNU (`iPadOS 17.7.11`, build `21H461`).
+> [!WARNING]
+> **Эта ветка пока не собирается в загрузочный образ и не запускалась на устройстве.**
+> Рабочий порт (iPadOS 16.7.16) остаётся в ветке `main`.
+> Прошивка образа iPadOS 17 в `userdata` сотрёт и Android, и установленный корень iPadOS 16.
 
-Firmware repository: [uefi-pipa](https://github.com/xVanTuring/uefi-pipa) (branch `pipa`)  
-Reference port: [xVanTuring/UniXNU-pipa](https://github.com/xVanTuring/UniXNU-pipa)  
-Specification: [UniXNU Porting Guide](https://unixnu.com/zh/porting/)
+Основа: [BxiiDN/UniXNU-pipa](https://github.com/BxiiDN/UniXNU-pipa), история коммитов сохранена.
+Прежнее описание: [docs/README-BxiiDN.md](docs/README-BxiiDN.md). Это не самостоятельный порт, а файлы устройства для
+фреймворка [UniXNU](https://github.com/UniXNU/UniXNU).
 
-This fork starts from the Lenovo TB-J716F board (same SM8250-AC SoC) and replaces its board-specific parts
-with the measured Xiaomi Pad 6 values. The upstream pipa port demonstrated touch, buttons, GPU and Metal on a
-16 GB unit; this fork's pipa build has **not** been run on hardware, so every "ported" item below is a build
-and source claim until someone boots it.
+## Кто что проверял на железе
 
-## Device Specifications
+Всё это заявления авторов репозиториев. В рамках этой ветки на устройстве не проверялось ничего.
 
-- **Device**: Xiaomi Pad 6 (`pipa`)
-- **SoC**: Qualcomm SM8250-AC (Snapdragon 870)
-- **CPU**: 8-core Kryo 585 (1x Cortex-A77 prime + 3x Cortex-A77 + 4x Cortex-A55), MPIDR `0x000..0x700`
-- **GPU**: Qualcomm Adreno 650 (`0x06050002`)
-- **Display**: 11" 1800x2880 panel, UEFI GOP scanout at `0x9c000000`, UI scale 2
-- **Touch**: Novatek `NT36532` over QUPv3_0 SE4 GENI SPI (`0x990000`, wrapper `0x9c0000`, 9.6 MHz, IRQ GPIO39)
-- **Keys**: PM8150 PON `kpdpwr` / `resin` (power, volume down), PM8150 GPIO6 active-low (volume up)
-- **DRAM**: measured 16 GB unit, banks `0x80000000+0x37700000`, `0xc0000000+0x1c0000000`, `0x800000000+0x200000000`
-- **Storage**: UFS 3.1 host controller at `0x01d84000` (APFS OS + SystemOS volumes on `userdata`)
-- **Battery**: PM8150B fuel gauge + SMB5 charger, 8840 mAh design capacity
-- **Wi-Fi / Bluetooth**: QCA6390 (PCIe0 + QUPv3_0 SE6 GENI UART), carried over and unverified
-- **Target OS**: iPadOS 17.7.11 (build `21H461`, device class `j120ap`)
-
-## Hardware Support Status
-
-| Subsystem | Status | Notes |
+| Проект | iPadOS | Что заявлено |
 | --- | --- | --- |
-| Board configuration | Ported | `board.toml` (schema 2), `configs/pipa_defconfig`, `dts/pipa.dts`, pipa DRAM/userdata/boot-image values |
-| Boot & XNU kernel | Ported, not booted here | `uefi-pipa` -> DarwinBoot -> XNU ARM64 + IOKit; static checks and archive builds only |
-| CPU & SMP | Ported, not booted here | 8 cores, GICv3, PSCI SMC, 19.2 MHz timer, `pipa-cpufreq=1` |
-| Storage | Ported, not booted here | `ShengUfs` with the SM8250 UFS host and the pipa APFS `userdata` window |
-| GPU | Ported, not booted here | Adreno 650 KMD (`pipa-gpu=12`), GMU/SQE/zap firmware, Turnip `nocb` defaults from the upstream pipa port |
-| Display | Partial | GOP framebuffer at `0x9c000000`, scale 2, GPU scanout copy; **no backlight driver yet** |
-| Touch & buttons | Ported, not booted here | Novatek `NT36532` (`pipa-touch=5`, `NvtProtocol` + `GeniSpi`) and PM8150 PON keys (`pipa-buttons=1`) |
-| Battery gauge | Ported, not booted here | PM8150B FG / SMB5 with the 8840 mAh pipa profile |
-| Wi-Fi & Bluetooth | Carried over, default-off | QCA6390 code is present but its boot arguments are not set; pin/rail assumptions are unverified on pipa |
-| USB diagnostics & native USB | Carried over, default-off | DWC3 CDC-ACM (`pipa-usb=1`) and `AppleUSBXDCI` handoff, unverified on pipa |
-| Backlight / brightness | Missing | KTZ8866 over I2C11 is not ported; `sheng-backlight` must stay unset |
-| Audio | Planned | No ADSP/WCD938x path yet |
+| ветка `main` | 16.7.16 | Загрузка, интерфейс, тач на CSOT, Wi-Fi, Metal (нестабильно) |
+| [xVanTuring/UniXNU-pipa](https://github.com/xVanTuring/UniXNU-pipa) | 17.7.11 | На модифицированном планшете с 16 ГБ: домашний экран, 8 ядер, тач (прошивка `tm`), кнопки, Metal на Adreno 650, 40–54 кадр/с при листании; артефакты скруглённых углов и редкие остановки render server |
+| [BxiiDN/UniXNU-pipa](https://github.com/BxiiDN/UniXNU-pipa) | 17.7.11 | Переработка под новую структуру UniXNU, не запускалась |
+| [EsaiJJ/UniXNU-pipa](https://github.com/EsaiJJ/UniXNU-pipa) | 17.7.11 | Форк BxiiDN: замеры планшета 8 ГБ / 256 ГБ с панелью CSOT |
 
-## Repository Layout
+Звук и датчики не реализованы ни в одном из этих проектов (по их описаниям и вашему опыту с `main`).
+Регулировки яркости в этой ветке тоже нет.
 
-```text
-UniXNU-pipa/
-├── board.toml                           # Format 2 board specification
-├── porting.toml                         # Porting record (implementation status, not device verification)
-├── feeds.toml                           # Shared dependencies and upstream commits
-├── proprietary-files.txt                # Firmware manifest; pipa-only digests still UNMEASURED
-├── configs/
-│   └── pipa_defconfig                   # Kernel build configuration
-├── dts/
-│   └── pipa.dts                         # Fallback board tree (uefi-pipa's pipa.dtb is preferred)
-├── drivers/
-│   ├── Adreno650/                       # SM8250 Adreno 650 kernel driver
-│   ├── AdrenoMetal/                     # Metal-to-Turnip userspace bridge
-│   ├── ArmCpu/                          # ARM64 SMP & interrupt controller driver
-│   ├── GopFramebuffer/                  # Display framebuffer & scanout hand-off
-│   ├── QcomGeniSpi/                     # GENI SPI transport for the touch controller
-│   ├── ShengHidInput/                   # Multi-touch & button HID injection
-│   ├── ShengNovatekTouch/               # NT36532 protocol and point-report core
-│   └── ShengUfs/                        # SM8250 UFS 3.1 host controller driver
-├── kits/
-│   └── ArmSmmu4K/                       # Qualcomm ARM SMMU v2 4K context bank kit
-├── package/                             # Board probes (GPU, touch, buttons, battery, USB, ramoops)
-├── patches/
-│   └── xnu/                             # Board-local XNU patch series
-└── scripts/
-    ├── build-adreno650.py               # libAdreno650.a
-    ├── build-pipa-gpu-addon.py          # NativeAdrenoMetal bundle, trust bundle, NGPUADD2 addon
-    ├── build-gop-legacy-display.py      # libNativeLegacyDisplay.late.a (display, touch, USB, battery)
-    ├── check-pipa.py                    # Firmware preflight and boot DTB staging
-    ├── check-pipa-board.py              # board.toml / DTS / firmware-manifest and SKU checks
-    ├── extract-pipa-firmware.py         # Host-side identity + firmware pull and SHA-256 manifest
-    ├── read-pipa-log.py                 # Ramoops reader over `fastboot boot`
-    └── package.sh                       # UniXNU release wrapper (do not edit)
-```
+## Что изменено относительно BxiiDN
 
-## Building
+| Изменение | Зачем |
+| --- | --- |
+| `unixnu.pin`: UniXNU `62f203c` | С UniXNU `4765758` (29.11.2026) два патча платы не накладываются. Коммит `4a41c7e` переименовал boot-аргументы (убрал префикс `sheng-`), и старые имена из `board.toml` новый код не читает. На `62f203c` накладываются все 65 патчей XNU |
+| `scripts/check-unixnu.py` и workflow `unixnu-check` | Проверяют версию UniXNU, все патчи и наличие скриптов сборки |
+| `scripts/configure-pipa.py` | Карта памяти 8/16 ГБ, граница `userdata`, панель тача |
+| Прошивка тача `csot` или `tm` (`package/TouchPanel.txt`) | BxiiDN всегда берёт `tm`; в `main` проверена панель CSOT. Идея и замеры CSOT взяты у EsaiJJ. По умолчанию остаётся `tm` |
+| `package/NativeBattery.cpp` | Возвращён разбор заряда и температуры из xVanTuring. Эвристика BxiiDN могла при реальных ≤5 % показать по напряжению заметно больше, а температуры ниже 5 °C отбрасывала |
+| CI | Убраны `build.yml` (клонировал чужой репозиторий и не собирал ядро) и `porting-record.yml` (брал инструменты из UniXNU `main`) |
 
-The firmware comes from `uefi-pipa`; place both checkouts next to a `UniXNU` checkout:
+## Что мешает сборке
+
+1. **Нет `scripts/build-verified-root-key.py`.** `board.toml` вызывает его для `libVerifiedRootKey.a`. Я не нашёл его
+   в истории UniXNU, в BxiiDN и xVanTuring `UniXNU-pipa`, в xVanTuring `UniXNU-tb128fu` (там он только упоминается).
+   Репозиторий Riceneeder/UniXNU-tb128fu клонировать не удалось.
+2. **Чужой ключ подписи.** Параметр `--pin 70a5ea34…` задаёт открытый ключ владельца образа. Для своего образа нужны
+   свой ключ (`scripts/make-root-policies.py` в UniXNU), свои подписанные политики разделов и таблицы хешей в
+   `userdata`.
+
+Что уже известно о недостающей части: UFS-драйвер ссылается на `verified_root_key` (395 байт),
+`verified_root_policies` и `verified_root_policy_count` (`drivers/ShengUfs`); есть исходники
+`kits/VerifiedRoot` с крипто-адаптером `vr_xnu_crypto`. Генерацию массива ключа показывает
+`scripts/build-sheng-source-storage.py` в UniXNU. Полный список символов и формат политик в `userdata` ещё нужно
+подтвердить сборкой. Самый короткий путь: попросить скрипт у xVanTuring.
+
+Что не проверено: компиляция ядра и драйверов, UEFI-прошивка, образ `userdata`, загрузка.
+UFS-драйвер BxiiDN (`ShengUfs`) сильно отличается от `PipaUfs`, с которым запускался порт xVanTuring.
+При проблемах с накопителем сравнивать нужно с ним.
+
+## Проверить ветку
+
+Нужны Python 3.11+, git и доступ к GitHub. Из каталога, где лежит этот репозиторий:
 
 ```sh
-git clone -b pipa https://github.com/xVanTuring/uefi-pipa.git
-git clone https://github.com/UniXNU/UniXNU.git
-
+git clone https://github.com/UniXNU/UniXNU
+git -C UniXNU checkout "$(cat ios-pipa/unixnu.pin)"
+git -C UniXNU submodule update --init --recursive
 cd UniXNU
-./unixnu defconfig pipa_defconfig -D ../UniXNU-pipa
-python3 ../UniXNU-pipa/scripts/check-pipa.py
-bash ../UniXNU-pipa/scripts/package.sh --no-deps --uefi ../uefi-pipa
+./unixnu defconfig pipa_defconfig -D ../ios-pipa
+./unixnu fetch
+python3 ../ios-pipa/scripts/check-unixnu.py .
 ```
 
-`check-pipa.py` stages `build/pipa/pipa.dtb`: it copies `uefi-pipa/Resources/DTBs/pipa.dtb` when that checkout
-is present and otherwise compiles `dts/pipa.dts`. It also checks the pipa platform files, the UEFI memory
-descriptors and the firmware inputs, and records `hardware_boot_demonstrated: false`.
+Сейчас ожидается: `65/65 apply`, затем `BLOCKER ... build-verified-root-key.py` и код выхода 2.
 
-The archive builders need a few firmware files outside Git (paths are overridable through `PIPA_*` variables):
+## Настроить под свой планшет
 
-- `.cache/firmware/gpu/a650_gmu.bin`, `a650_zap.elf` - the vendor `/firmware` partition
-- `.cache/firmware/linux-firmware/a650_sqe.fw` - linux-firmware `qcom/a650_sqe.fw`
-- `.cache/firmware/touch/novatek_nt36532_m82_fw_tm.bin` - the stock kernel's built-in `_tm` image
+Значения по умолчанию взяты от чужого планшета (16 ГБ, 128 ГБ, панель `tm`).
+**Неверная граница `userdata` может привести к записи за пределы раздела.**
 
-`proprietary-files.txt` lists the remaining Wi-Fi/Bluetooth images and marks the pipa-only digests as
-`UNMEASURED` until they are extracted and hashed.
+### Узнать параметры планшета
 
-## Extracting Firmware From the Tablet
-
-The pipa-only files cannot be taken from another device or guessed. They are measured on the tablet itself,
-with Android booted and visible to `adb` — not in fastboot, which only exposes whole partitions:
+В Android через `adb`; для части команд может понадобиться root.
 
 ```sh
-python3 scripts/extract-pipa-firmware.py --out ~/pipa-firmware
+adb shell ls -l /dev/block/by-name/userdata        # имя раздела, например sda34
+adb shell cat /sys/class/block/sda34/start         # в секторах по 512 байт
+adb shell cat /sys/class/block/sda34/size          # в секторах по 512 байт
+adb shell 'xxd /proc/device-tree/memory*/reg'      # банки памяти
+adb shell cat /proc/cmdline                        # имя панели: m82_42... или m82_36...
 ```
 
-It refuses to run unless `ro.product.device` is `pipa`, records `ro.build.fingerprint` and the related
-properties as provenance, pulls `/vendor/firmware`, `/vendor/firmware_mnt/image`, `/vendor/bt_firmware/image`
-and `/vendor/etc/wifi`, copies `/sys/firmware/fdt` when readable, and writes `manifest.json`/`manifest.tsv`
-with a SHA-256 per file. It also flags any pulled Adreno 650 file that disagrees with the digests already
-recorded here.
+* `first_lba = start / 8`; должно совпасть с `0x293000` из `board.toml`. Если не совпало, не продолжайте.
+* `last_lba = (start + size) / 8 - 1`.
+* Панель `m82_42_02_0b`: `csot`; панель `m82_36_02_0a`: `tm`.
+* Банки памяти сравните с таблицей `MAPS` в `scripts/configure-pipa.py`. Для 6 ГБ замеров нет.
 
-A stock ROM is the preferred source: it gives reproducible digests and the `dtbo`/`vendor_boot` the UEFI build
-expects. If the tablet is on a custom ROM, keep its fingerprint in the manifest and treat the results as
-ROM-specific. The Novatek `NT36532` touch firmware is normally built into the stock kernel, so it comes from
-`vendor_boot`/`boot` (via `unpack_bootimg`), not from `/vendor`; the extractor leaves it `UNMEASURED` on
-purpose rather than recording a custom-kernel blob as stock. Replace `UNMEASURED` only with digests from this
-manifest.
+```sh
+python3 scripts/configure-pipa.py --ddr 8 --userdata-last-lba <ваш last_lba> --panel csot --dry-run
+# если вывод верный, повторить без --dry-run
+python3 scripts/check-pipa-board.py --ddr-gb 8 --storage-gb 256
+```
 
-## Boot Arguments
+Проприетарные прошивки (GPU, тач) в репозиторий не входят, см. `proprietary-files.txt`.
 
-The complete list is `[payload].kernel_args` in `board.toml`; most entries there are shared UniXNU and
-offline-render flags. The switches below are the pipa-specific ones that decide what the port does:
+## Перед первой загрузкой
 
-`board.toml` sets the pipa bring-up set:
+* Сделайте резервную копию и проверьте способ вернуться в Android.
+* UEFI-образ пробуйте через `fastboot boot`, без прошивки в слот. Но корень iPadOS всё равно требует
+  записи в `userdata`, а ядро пишет в этот раздел.
+* Патч `pipa-appsync-and-sandbox-wildcard` по умолчанию включает AppSync, который ослабляет проверку подписи
+  приложений. Отключение: boot-аргумент `appsync=0` (на устройстве не проверялось).
 
-- `pipa-touch=5` - Novatek report loop on the attention line
-- `pipa-buttons=1` - PM8150 PON keys
-- `pipa-cpufreq=1`, `pipa-gpu=12`, `sheng-gpu-addon=1`, `sheng-fb-gpu=1`
-- `native-ufs-root=1`, `sheng-data-persist=2`, `sheng-pmgr=2`
-- `pipa-restart-after=240`, `pipa-panic-restart-after=10`, `pipa-restart-crashes=3`
+## Что делать дальше
 
-Deliberately **not** set until each is validated on pipa:
+1. Получить или восстановить `build-verified-root-key.py` и собрать ядро (macOS с Xcode либо Linux-тулчейн UniXNU).
+2. Яркость: в `main` есть `tools/patch_xnu_ktz8866.py`. Это бинарный патч конкретного ядра iOS 16, перенести его
+   напрямую нельзя, и работает ли он, мне неизвестно. Из него можно взять данные для нового драйвера: KTZ8866, адрес
+   I2C `0x11`, QUP SE11 `0xa8c000`, GPIO 60/61; регистры `0x04` (младшие 3 бита), `0x05` (старшие 8 бит),
+   `0x08` (`0x5f` включить, `0x1f` выключить).
+3. Wi-Fi: в `main` он работает с board-файлом `bd_m82.elf`; здесь код Wi-Fi другой и выключен по умолчанию.
 
-- `sheng-backlight=1` - the KTZ8866 controller is not implemented
-- `sheng-wifi=4`, `sheng-bluetooth=1` - QCA6390 rails/pins need hardware confirmation
-- `pipa-usb=1` - USB CDC-ACM and the native `AppleUSBXDCI` handoff are unverified here
+## Авторы и лицензии
 
-## Diagnostics
-
-With `pipa-usb=1` the tablet enumerates as a CDC-ACM port (`1209:0001`) and accepts `status`, `display`,
-`gpu.status`, `battery.status`, `screen.snapshot` and `reboot.fastboot`. The ramoops console is at
-`0xb0000000`; `package/linux-log` and `scripts/read-pipa-log.py` read it back.
-
-## Known Gaps
-
-- No hardware run of this fork. The reference port's results do not transfer automatically to a different
-  UEFI build, firmware manifest or `board.toml`.
-- The KTZ8866 backlight, QCA6390 Wi-Fi/Bluetooth, and native USB paths are absent or default-off.
-- The board file carries the **16 GB** reference unit's memory map, including an 8 GiB bank at 32 GiB. An
-  8 GB unit must drop that bank and gets a different `dram_size` and `owned_memory_size`; `--ddr-gb 8` makes
-  `scripts/check-pipa-board.py` fail until it does.
-- `[userdata]` is a **128 GB** unit's window (114.4 GB). A 256 GB unit needs its own `last_lba` from the
-  target GPT, because that window is what the erase step writes. `--storage-gb 256` asserts it.
-- `proprietary-files.txt` still has `UNMEASURED` pipa digests and the Adreno 650 digests were recorded on a
-  TB-J716F vendor partition.
+BxiiDN, Myst1cH3r0, xVanTuring, EsaiJJ и проект UniXNU. Лицензии: [LICENSE](LICENSE) и файлы `LICENSE`
+в каталогах компонентов.

@@ -475,11 +475,16 @@ zap_c.write_text(
     f'const uint32_t native_gpu_zap_firmware_size = {len(zap_blob)};\n'
 )
 
-# The Novatek NT36532 firmware (novatek_nt36532_m82_fw_tm.bin of the tablet's stock kernel, its built-in firmware table:
-# the panel is the "36" one, whose maker 0x36 the DT pairs with the _tm image). Kept outside Git in
-# .cache/firmware/touch; PIPA_TOUCH_FIRMWARE overrides it. TouchProbe.cpp host-downloads this at stage 4.
-touch_firmware = find_fw('PIPA_TOUCH_FIRMWARE', ('.cache/firmware/touch/novatek_nt36532_m82_fw_tm.bin',
-                                                 'firmware/touch/novatek_nt36532_m82_fw_tm.bin'))
+# The Novatek NT36532 firmware from the stock kernel's built-in firmware table. The image depends on the panel maker:
+# display-maker 0x36 pairs with _tm, 0x42 (panel m82 42 02 0b) with _csot. package/TouchPanel.txt names the panel of
+# the target tablet (scripts/configure-pipa.py --panel writes it); PIPA_TOUCH_FIRMWARE overrides the path.
+touch_panel_file = next((p for p in (kit_dir / 'TouchPanel.txt', pkg_fallback / 'TouchPanel.txt') if p.is_file()), None)
+require(touch_panel_file is not None, 'Missing package/TouchPanel.txt')
+touch_panel = touch_panel_file.read_text().strip()
+require(touch_panel in ('tm', 'csot'), f'{touch_panel_file}: panel must be "tm" or "csot", not {touch_panel!r}')
+touch_name = f'novatek_nt36532_m82_fw_{touch_panel}.bin'
+touch_firmware = find_fw('PIPA_TOUCH_FIRMWARE', (f'.cache/firmware/touch/{touch_name}',
+                                                 f'firmware/touch/{touch_name}'))
 require(touch_firmware.is_file(), f'Missing touch firmware {touch_firmware}')
 touch_blob = touch_firmware.read_bytes()
 require(len(touch_blob) > 4096 and (touch_blob[-4096] + touch_blob[-4095]) & 0xff == 0xff,

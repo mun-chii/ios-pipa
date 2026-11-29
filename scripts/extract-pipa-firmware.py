@@ -135,7 +135,7 @@ def rel_to_manifest(relative):
         return f'image/qca6390/{name}'
     if name in {'htbtfw20.tlv', 'htnv20.bin'}:
         return f'image/{name}'
-    if name == 'novatek_nt36532_m82_fw_tm.bin':
+    if name in {'novatek_nt36532_m82_fw_tm.bin', 'novatek_nt36532_m82_fw_csot.bin'}:
         return f'firmware/{name}'
     # The Adreno 650 images in proprietary-files.txt were recorded on a TB-J716F; pulling the pipa copies lets the
     # manifest say whether the shared SM8250-AC firmware really is byte-identical.
